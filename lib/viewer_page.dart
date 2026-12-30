@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
@@ -23,6 +24,10 @@ class _ViewerPageState extends State<ViewerPage> {
   RTCPeerConnection? pc;
   String status = '';
   bool busy = false;
+  static const service = MethodChannel('pegasus/share');
+  bool share = false; // true: layar HP yang dibagikan
+  bool sharing = false;
+  MediaStream? stream;
 
   @override
   void initState() {
@@ -47,7 +52,8 @@ class _ViewerPageState extends State<ViewerPage> {
     await prefs.setString('password', password.text.trim());
   }
 
-  Future<void> connect() async {
+  Future<void> connect({bool shareScreen = false}) async {
+    share = shareScreen;
     setState(() {
       busy = true;
       status = 'Menghubungkan...';
@@ -76,7 +82,15 @@ class _ViewerPageState extends State<ViewerPage> {
       ws.add(jsonEncode({
         'type': 'auth',
         'proof': proof(password.text.trim(), msg['nonce']),
+        'mode': share ? 'share' : 'view',
       }));
+    } else if (msg['type'] == 'ready') {
+      await save();
+      await shareTo(ws);
+    } else if (msg['type'] == 'answer') {
+      await pc?.setRemoteDescription(
+          RTCSessionDescription(msg['sdp'], 'answer'));
+      if (mounted) setState(() => sharing = true);
     } else if (msg['type'] == 'offer') {
       await save();
       final peer = await createPeerConnection({'iceServers': []});
@@ -93,6 +107,24 @@ class _ViewerPageState extends State<ViewerPage> {
     }
   }
 
+  Future<void> shareTo(WebSocket ws) async {
+    // Urutannya penting: izin dulu, lalu service, baru rekam layar.
+    if (!await Helper.requestCapturePermission()) {
+      return disconnect('Izin berbagi layar ditolak');
+    }
+    await service.invokeMethod('start');
+    final media = await navigator.mediaDevices
+        .getDisplayMedia({'video': true, 'audio': false});
+    stream = media;
+    final peer = await createPeerConnection({'iceServers': []});
+    pc = peer;
+    for (final track in media.getTracks()) {
+      await peer.addTrack(track, media);
+    }
+    final offer = await localSdp(peer, await peer.createOffer());
+    ws.add(jsonEncode({'type': 'offer', 'sdp': offer.sdp}));
+  }
+
   Future<void> disconnect([String message = '']) async {
     final ws = socket;
     final peer = pc;
@@ -101,14 +133,22 @@ class _ViewerPageState extends State<ViewerPage> {
     // Sudah diputus sebelumnya: jangan timpa pesannya.
     if (ws == null && !busy) return;
     busy = false;
+    final media = stream;
+    stream = null;
     if (mounted) {
       setState(() {
+        sharing = false;
         video.srcObject = null;
         status = message;
       });
     }
     await ws?.close();
+    for (final track in media?.getTracks() ?? <MediaStreamTrack>[]) {
+      await track.stop();
+    }
+    await media?.dispose();
     await peer?.close();
+    if (share) await service.invokeMethod('stop');
   }
 
   @override
@@ -130,6 +170,24 @@ class _ViewerPageState extends State<ViewerPage> {
         onClose: disconnect,
       );
     }
+    if (sharing) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Pegasus')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Layar HP sedang tampil di laptop'),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: disconnect,
+                child: const Text('Berhenti'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Pegasus')),
       body: ListView(
@@ -148,7 +206,12 @@ class _ViewerPageState extends State<ViewerPage> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: busy ? null : connect,
-            child: const Text('Hubungkan'),
+            child: const Text('Lihat layar laptop'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: busy ? null : () => connect(shareScreen: true),
+            child: const Text('Bagikan layar HP ke laptop'),
           ),
           const SizedBox(height: 16),
           Text(status),

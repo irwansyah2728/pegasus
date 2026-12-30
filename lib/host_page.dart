@@ -23,6 +23,8 @@ class _HostPageState extends State<HostPage> {
   WebSocket? client;
   RTCPeerConnection? pc;
   MediaStream? stream;
+  final video = RTCVideoRenderer(); // layar HP
+  late final Future<void> ready = video.initialize();
 
   @override
   void initState() {
@@ -92,6 +94,7 @@ class _HostPageState extends State<HostPage> {
     client = socket;
     final nonce = randomText(32);
     var trusted = false;
+    var mode = 'view';
     socket.add(jsonEncode({'type': 'challenge', 'nonce': nonce}));
     // Putuskan kalau tidak login dalam 10 detik.
     Future.delayed(const Duration(seconds: 10), () {
@@ -110,12 +113,19 @@ class _HostPageState extends State<HostPage> {
             return;
           }
           trusted = true;
-          await share(socket);
+          mode = msg['mode'] == 'share' ? 'share' : 'view';
+          if (mode == 'share') {
+            socket.add(jsonEncode({'type': 'ready'}));
+          } else {
+            await share(socket);
+          }
+        } else if (msg['type'] == 'offer' && mode == 'share') {
+          await receive(socket, msg['sdp']);
         } else if (msg['type'] == 'answer') {
           await pc?.setRemoteDescription(
               RTCSessionDescription(msg['sdp'], 'answer'));
           show('HP tersambung');
-        } else {
+        } else if (mode == 'view') {
           runInput(msg as Map<String, dynamic>);
         }
       } catch (e) {
@@ -143,7 +153,24 @@ class _HostPageState extends State<HostPage> {
     socket.add(jsonEncode({'type': 'offer', 'sdp': offer.sdp}));
   }
 
+  /// Terima layar dari HP.
+  Future<void> receive(WebSocket socket, String sdp) async {
+    await ready;
+    final peer = await createPeerConnection({'iceServers': []});
+    pc = peer;
+    peer.onTrack = (event) {
+      if (mounted && event.streams.isNotEmpty) {
+        setState(() => video.srcObject = event.streams.first);
+      }
+    };
+    await peer.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
+    final answer = await localSdp(peer, await peer.createAnswer());
+    socket.add(jsonEncode({'type': 'answer', 'sdp': answer.sdp}));
+    show('Menerima layar HP');
+  }
+
   Future<void> stop() async {
+    if (mounted) setState(() => video.srcObject = null);
     for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
       await track.stop();
     }
@@ -159,11 +186,21 @@ class _HostPageState extends State<HostPage> {
   void dispose() {
     client?.close();
     server?.close(force: true);
+    video.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => video.srcObject != null
+      ? Scaffold(
+          backgroundColor: Colors.black,
+          body: RTCVideoView(video),
+          floatingActionButton: FloatingActionButton.small(
+            onPressed: () => client?.close(),
+            child: const Icon(Icons.close),
+          ),
+        )
+      : Scaffold(
         appBar: AppBar(title: const Text('Pegasus - Laptop')),
         body: Padding(
           padding: const EdgeInsets.all(24),

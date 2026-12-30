@@ -1,6 +1,7 @@
 # Pegasus
 
 HP Android melihat dan mengontrol layar laptop Windows.
+Layar HP juga bisa ditampilkan di laptop.
 
 Geser = kursor, ketuk = klik kiri, tahan = klik kanan, dua jari = scroll.
 

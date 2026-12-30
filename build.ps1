@@ -21,13 +21,20 @@ flutter pub add flutter_webrtc crypto url_launcher ffi shared_preferences; Cek "
 
 $manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
 $isi = [IO.File]::ReadAllText($manifest)
-foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE") {
+foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION") {
     if ($isi -notmatch "android.permission.$nama`"") {
         $izin = "<uses-permission android:name=`"android.permission.$nama`"/>"
         $isi = $isi.Replace("<application", "$izin`n    <application")
     }
 }
+if ($isi -notmatch "ShareService") {
+    $service = '<service android:name=".ShareService" android:foregroundServiceType="mediaProjection" android:exported="false"/>'
+    $isi = $isi.Replace("</application>", "    $service`n    </application>")
+}
 [IO.File]::WriteAllText($manifest, $isi)
+
+# Kode Android untuk berbagi layar HP.
+Copy-Item "native\*.kt" "android\app\src\main\kotlin\com\example\pegasus\" -Force
 
 # Jangan sampai kode WebRTC dibuang saat build release (bikin crash).
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot "android\app\proguard-rules.pro"), "-keep class org.webrtc.** { *; }`n-keep class com.cloudwebrtc.webrtc.** { *; }`n")
