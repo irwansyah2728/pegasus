@@ -93,6 +93,8 @@ class _HostPageState extends State<HostPage> {
       return;
     }
     client = socket;
+    // Sambungan yang putus mendadak ikut terdeteksi dan dilepas.
+    socket.pingInterval = const Duration(seconds: 10);
     final nonce = randomText(32);
     var trusted = false;
     var mode = 'view';

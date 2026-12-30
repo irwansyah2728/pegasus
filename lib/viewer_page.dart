@@ -63,6 +63,7 @@ class _ViewerPageState extends State<ViewerPage> {
       final ws = await WebSocket.connect('ws://${ip.text.trim()}:$port')
           .timeout(const Duration(seconds: 10));
       socket = ws;
+      ws.pingInterval = const Duration(seconds: 10);
       ws.listen((data) async {
         try {
           await onMessage(ws, jsonDecode(data as String));
