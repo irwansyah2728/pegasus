@@ -1,6 +1,8 @@
 # Pegasus
 
-HP Android melihat layar laptop Windows.
+HP Android melihat dan mengontrol layar laptop Windows.
+
+Geser = kursor, ketuk = klik kiri, tahan = klik kanan, dua jari = scroll.
 
 ## Sekali saja
 - Flutter, Android SDK, Visual Studio "Desktop development with C++"

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'common.dart';
+import 'control.dart';
 import 'update.dart';
 
 class ViewerPage extends StatefulWidget {
@@ -106,13 +107,10 @@ class _ViewerPageState extends State<ViewerPage> {
   @override
   Widget build(BuildContext context) {
     if (video.srcObject != null) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: InteractiveViewer(maxScale: 5, child: RTCVideoView(video)),
-        floatingActionButton: FloatingActionButton.small(
-          onPressed: disconnect,
-          child: const Icon(Icons.close),
-        ),
+      return ControlView(
+        video: video,
+        send: (msg) => socket?.add(jsonEncode(msg)),
+        onClose: disconnect,
       );
     }
     return Scaffold(

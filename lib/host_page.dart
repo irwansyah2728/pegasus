@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'common.dart';
+import 'input.dart';
 
 class HostPage extends StatefulWidget {
   const HostPage({super.key});
@@ -83,6 +84,8 @@ class _HostPageState extends State<HostPage> {
           await pc?.setRemoteDescription(
               RTCSessionDescription(msg['sdp'], 'answer'));
           show('HP tersambung');
+        } else {
+          runInput(msg as Map<String, dynamic>);
         }
       } catch (e) {
         show('Error: $e');

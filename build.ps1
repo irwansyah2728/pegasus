@@ -17,7 +17,7 @@ gh auth setup-git
 if (-not (Test-Path "android") -or -not (Test-Path "windows")) {
     flutter create --platforms=windows,android --project-name pegasus .; Cek "flutter create"
 }
-flutter pub add flutter_webrtc crypto url_launcher; Cek "pub add"
+flutter pub add flutter_webrtc crypto url_launcher ffi; Cek "pub add"
 
 $manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
 $isi = [IO.File]::ReadAllText($manifest)
@@ -31,6 +31,9 @@ foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE") {
 
 # Jangan sampai kode WebRTC dibuang saat build release (bikin crash).
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot "android\app\proguard-rules.pro"), "-keep class org.webrtc.** { *; }`n-keep class com.cloudwebrtc.webrtc.** { *; }`n")
+
+# Tutup Pegasus yang masih jalan supaya bisa ditimpa.
+Get-Process pegasus -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Nomor build naik otomatis (menit sejak 2026).
 $n = [int]((Get-Date).ToUniversalTime() - [datetime]"2026-01-01").TotalMinutes
