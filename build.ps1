@@ -21,10 +21,16 @@ flutter pub add flutter_webrtc crypto url_launcher; Cek "pub add"
 
 $manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
 $isi = [IO.File]::ReadAllText($manifest)
-if ($isi -notmatch "android.permission.INTERNET") {
-    $izin = '<uses-permission android:name="android.permission.INTERNET"/>'
-    [IO.File]::WriteAllText($manifest, $isi.Replace("<application", "$izin`n    <application"))
+foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE") {
+    if ($isi -notmatch "android.permission.$nama`"") {
+        $izin = "<uses-permission android:name=`"android.permission.$nama`"/>"
+        $isi = $isi.Replace("<application", "$izin`n    <application")
+    }
 }
+[IO.File]::WriteAllText($manifest, $isi)
+
+# Jangan sampai kode WebRTC dibuang saat build release (bikin crash).
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot "android\app\proguard-rules.pro"), "-keep class org.webrtc.** { *; }`n-keep class com.cloudwebrtc.webrtc.** { *; }`n")
 
 # Nomor build naik otomatis (menit sejak 2026).
 $n = [int]((Get-Date).ToUniversalTime() - [datetime]"2026-01-01").TotalMinutes
