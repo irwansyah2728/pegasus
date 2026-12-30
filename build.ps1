@@ -1,0 +1,62 @@
+# Pegasus: build APK + aplikasi Windows, lalu rilis ke GitHub.
+Set-Location $PSScriptRoot
+$repo = "irwansyah2728/pegasus"
+
+function Cek($pesan) {
+    if ($LASTEXITCODE -ne 0) { Write-Host "GAGAL: $pesan" -ForegroundColor Red; exit 1 }
+}
+
+foreach ($alat in "git", "flutter", "gh") {
+    if (-not (Get-Command $alat -ErrorAction SilentlyContinue)) {
+        Write-Host "$alat belum terpasang. Lihat README.md" -ForegroundColor Red; exit 1
+    }
+}
+gh auth status; Cek "jalankan dulu: gh auth login"
+gh auth setup-git
+
+if (-not (Test-Path "android") -or -not (Test-Path "windows")) {
+    flutter create --platforms=windows,android --project-name pegasus .; Cek "flutter create"
+}
+flutter pub add flutter_webrtc crypto url_launcher; Cek "pub add"
+
+$manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
+$isi = [IO.File]::ReadAllText($manifest)
+if ($isi -notmatch "android.permission.INTERNET") {
+    $izin = '<uses-permission android:name="android.permission.INTERNET"/>'
+    [IO.File]::WriteAllText($manifest, $isi.Replace("<application", "$izin`n    <application"))
+}
+
+# Nomor build naik otomatis (menit sejak 2026).
+$n = [int]((Get-Date).ToUniversalTime() - [datetime]"2026-01-01").TotalMinutes
+
+flutter build apk --release --build-name="1.0.$n" --build-number=$n --dart-define=BUILD=$n; Cek "build APK"
+New-Item -ItemType Directory -Force dist | Out-Null
+Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "dist\pegasus.apk" -Force
+$file = @("dist\pegasus.apk")
+
+flutter build windows --release --dart-define=BUILD=$n
+if ($LASTEXITCODE -eq 0) {
+    Compress-Archive "build\windows\x64\runner\Release\*" "dist\pegasus-windows.zip" -Force
+    $file += "dist\pegasus-windows.zip"
+} else {
+    Write-Host "Build Windows gagal (cek Visual Studio C++). APK tetap dirilis." -ForegroundColor Yellow
+}
+
+if (-not (Test-Path ".git")) {
+    git init -b main; Cek "git init"
+    git remote add origin "https://github.com/$repo.git"
+    gh repo view $repo *> $null
+    if ($LASTEXITCODE -ne 0) {
+        gh repo create $repo --public; Cek "buat repo"
+    } else {
+        git fetch origin
+        git rev-parse --verify -q origin/main *> $null
+        if ($LASTEXITCODE -eq 0) { git reset -q origin/main }
+    }
+}
+git add .
+git commit -m "Build $n"
+git push -u origin main; Cek "git push"
+gh release create "build-$n" $file --repo $repo --title "Pegasus build $n" --notes "Update Pegasus" --latest; Cek "rilis"
+
+Write-Host "SELESAI. APK ada di dist\pegasus.apk" -ForegroundColor Green

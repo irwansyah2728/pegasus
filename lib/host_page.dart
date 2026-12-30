@@ -1,0 +1,151 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'common.dart';
+
+class HostPage extends StatefulWidget {
+  const HostPage({super.key});
+
+  @override
+  State<HostPage> createState() => _HostPageState();
+}
+
+class _HostPageState extends State<HostPage> {
+  final password = randomText(10);
+  String status = 'Menyiapkan...';
+  List<String> addresses = [];
+  HttpServer? server;
+  WebSocket? client;
+  RTCPeerConnection? pc;
+  MediaStream? stream;
+
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  void show(String text) {
+    if (mounted) setState(() => status = text);
+  }
+
+  Future<void> start() async {
+    try {
+      final nets =
+          await NetworkInterface.list(type: InternetAddressType.IPv4);
+      addresses = [
+        for (final n in nets)
+          for (final a in n.addresses) '${a.address}  (${n.name})'
+      ];
+      server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      show('Menunggu HP...');
+      server!.listen(handle);
+    } catch (e) {
+      show('Gagal mulai: $e');
+    }
+  }
+
+  Future<void> handle(HttpRequest request) async {
+    if (!WebSocketTransformer.isUpgradeRequest(request) || client != null) {
+      request.response.statusCode = HttpStatus.forbidden;
+      await request.response.close();
+      return;
+    }
+    final socket = await WebSocketTransformer.upgrade(request);
+    if (client != null) {
+      await socket.close();
+      return;
+    }
+    client = socket;
+    final nonce = randomText(32);
+    var trusted = false;
+    socket.add(jsonEncode({'type': 'challenge', 'nonce': nonce}));
+    // Putuskan kalau tidak login dalam 10 detik.
+    Future.delayed(const Duration(seconds: 10), () {
+      if (!trusted) socket.close();
+    });
+
+    socket.listen((data) async {
+      try {
+        final msg = jsonDecode(data as String);
+        if (!trusted) {
+          if (msg['type'] != 'auth' ||
+              msg['proof'] != proof(password, nonce)) {
+            // Jeda supaya tebakan kata sandi jadi lambat.
+            await Future.delayed(const Duration(seconds: 3));
+            await socket.close();
+            return;
+          }
+          trusted = true;
+          await share(socket);
+        } else if (msg['type'] == 'answer') {
+          await pc?.setRemoteDescription(
+              RTCSessionDescription(msg['sdp'], 'answer'));
+          show('HP tersambung');
+        }
+      } catch (e) {
+        show('Error: $e');
+        await socket.close();
+      }
+    }, onDone: stop, onError: (_) => stop());
+  }
+
+  Future<void> share(WebSocket socket) async {
+    final screens =
+        await desktopCapturer.getSources(types: [SourceType.Screen]);
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      'video': {
+        'deviceId': {'exact': screens.first.id},
+        'mandatory': {'frameRate': 30.0},
+      },
+      'audio': false,
+    });
+    pc = await createPeerConnection({'iceServers': []});
+    for (final track in stream!.getTracks()) {
+      await pc!.addTrack(track, stream!);
+    }
+    final offer = await localSdp(pc!, await pc!.createOffer());
+    socket.add(jsonEncode({'type': 'offer', 'sdp': offer.sdp}));
+  }
+
+  Future<void> stop() async {
+    for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
+      await track.stop();
+    }
+    await stream?.dispose();
+    await pc?.close();
+    stream = null;
+    pc = null;
+    client = null;
+    show('Menunggu HP...');
+  }
+
+  @override
+  void dispose() {
+    client?.close();
+    server?.close(force: true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Pegasus - Laptop')),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(status, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              const Text('Kata sandi:'),
+              SelectableText(password,
+                  style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 16),
+              const Text('Alamat IP laptop (pakai IP Tailscale, 100.x.x.x):'),
+              for (final a in addresses) SelectableText(a),
+            ],
+          ),
+        ),
+      );
+}
