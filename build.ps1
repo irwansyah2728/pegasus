@@ -31,13 +31,24 @@ if ($isi -notmatch "ShareService") {
     $service = '<service android:name=".ShareService" android:foregroundServiceType="mediaProjection" android:exported="false"/>'
     $isi = $isi.Replace("</application>", "    $service`n    </application>")
 }
+if ($isi -notmatch "RemoteService") {
+    $remote = '<service android:name=".RemoteService" android:label="Pegasus" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/remote_service"/></service>'
+    $isi = $isi.Replace("</application>", "    $remote`n    </application>")
+}
 [IO.File]::WriteAllText($manifest, $isi)
+New-Item -ItemType Directory -Force "android\app\src\main\res\xml" | Out-Null
+Copy-Item "native\remote_service.xml" "android\app\src\main\res\xml\" -Force
 
 # Kode Android untuk berbagi layar HP.
 Copy-Item "native\*.kt" "android\app\src\main\kotlin\com\example\pegasus\" -Force
 
 # Jangan sampai kode WebRTC dibuang saat build release (bikin crash).
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot "android\app\proguard-rules.pro"), "-keep class org.webrtc.** { *; }`n-keep class com.cloudwebrtc.webrtc.** { *; }`n")
+
+# Batasi memori Gradle supaya tidak crash di RAM kecil.
+$prop = Join-Path $PSScriptRoot "android\gradle.properties"
+$baris = (Get-Content $prop) -replace '^org\.gradle\.jvmargs=.*', 'org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m'
+[IO.File]::WriteAllLines($prop, [string[]]$baris)
 
 # Tutup Pegasus yang masih jalan supaya bisa ditimpa.
 Get-Process pegasus -ErrorAction SilentlyContinue | Stop-Process -Force

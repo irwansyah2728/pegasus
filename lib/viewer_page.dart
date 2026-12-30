@@ -87,6 +87,11 @@ class _ViewerPageState extends State<ViewerPage> {
     } else if (msg['type'] == 'ready') {
       await save();
       await shareTo(ws);
+    } else if (msg['type'] == 'gesture' || msg['type'] == 'global') {
+      // Kontrol hanya diterima selama layar sedang dibagikan.
+      if (sharing) {
+        await service.invokeMethod('input', msg as Map<String, dynamic>);
+      }
     } else if (msg['type'] == 'answer') {
       await pc?.setRemoteDescription(
           RTCSessionDescription(msg['sdp'], 'answer'));
@@ -123,6 +128,14 @@ class _ViewerPageState extends State<ViewerPage> {
     }
     final offer = await localSdp(peer, await peer.createOffer());
     ws.add(jsonEncode({'type': 'offer', 'sdp': offer.sdp}));
+  }
+
+  Future<void> openControl() async {
+    if (await service.invokeMethod<bool>('controlOn') ?? false) {
+      setState(() => status = 'Izin kontrol sudah aktif');
+    } else {
+      await service.invokeMethod('openSettings');
+    }
   }
 
   Future<void> disconnect([String message = '']) async {
@@ -212,6 +225,10 @@ class _ViewerPageState extends State<ViewerPage> {
           OutlinedButton(
             onPressed: busy ? null : () => connect(shareScreen: true),
             child: const Text('Bagikan layar HP ke laptop'),
+          ),
+          TextButton(
+            onPressed: openControl,
+            child: const Text('Izin kontrol dari laptop'),
           ),
           const SizedBox(height: 16),
           Text(status),

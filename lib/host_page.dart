@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
 import 'input.dart';
+import 'phone.dart';
 
 class HostPage extends StatefulWidget {
   const HostPage({super.key});
@@ -192,13 +193,10 @@ class _HostPageState extends State<HostPage> {
 
   @override
   Widget build(BuildContext context) => video.srcObject != null
-      ? Scaffold(
-          backgroundColor: Colors.black,
-          body: RTCVideoView(video),
-          floatingActionButton: FloatingActionButton.small(
-            onPressed: () => client?.close(),
-            child: const Icon(Icons.close),
-          ),
+      ? PhoneView(
+          video: video,
+          send: (msg) => client?.add(jsonEncode(msg)),
+          onClose: () => client?.close(),
         )
       : Scaffold(
         appBar: AppBar(title: const Text('Pegasus - Laptop')),
