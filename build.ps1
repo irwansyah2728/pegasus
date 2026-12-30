@@ -17,11 +17,11 @@ gh auth setup-git
 if (-not (Test-Path "android") -or -not (Test-Path "windows")) {
     flutter create --platforms=windows,android --project-name pegasus .; Cek "flutter create"
 }
-flutter pub add flutter_webrtc crypto url_launcher ffi shared_preferences; Cek "pub add"
+flutter pub add flutter_webrtc crypto ffi shared_preferences path_provider open_filex; Cek "pub add"
 
 $manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
 $isi = [IO.File]::ReadAllText($manifest)
-foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION") {
+foreach ($nama in "INTERNET", "ACCESS_NETWORK_STATE", "CHANGE_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "REQUEST_INSTALL_PACKAGES") {
     if ($isi -notmatch "android.permission.$nama`"") {
         $izin = "<uses-permission android:name=`"android.permission.$nama`"/>"
         $isi = $isi.Replace("<application", "$izin`n    <application")
