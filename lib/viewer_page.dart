@@ -96,6 +96,8 @@ class _ViewerPageState extends State<ViewerPage> {
     } else if (msg['type'] == 'answer') {
       await pc?.setRemoteDescription(
           RTCSessionDescription(msg['sdp'], 'answer'));
+      await tune(pc!, scale: 1.5);
+      await lighten();
       if (mounted) setState(() => sharing = true);
     } else if (msg['type'] == 'offer') {
       await save();
@@ -129,6 +131,21 @@ class _ViewerPageState extends State<ViewerPage> {
     }
     final offer = await localSdp(peer, await peer.createOffer());
     ws.add(jsonEncode({'type': 'offer', 'sdp': offer.sdp}));
+  }
+
+  /// Kecilkan kiriman video supaya gerakannya lebih lancar.
+  Future<void> lighten() async {
+    for (final sender in await pc?.getSenders() ?? <RTCRtpSender>[]) {
+      final params = sender.parameters;
+      for (final e in params.encodings ?? <RTCRtpEncoding>[]) {
+        e.scaleResolutionDownBy = 1.5;
+        e.maxFramerate = 30;
+        e.maxBitrate = 2500000;
+      }
+      params.degradationPreference =
+          RTCDegradationPreference.MAINTAIN_FRAMERATE;
+      await sender.setParameters(params);
+    }
   }
 
   Future<void> openControl() async {

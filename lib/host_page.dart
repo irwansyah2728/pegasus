@@ -127,6 +127,7 @@ class _HostPageState extends State<HostPage> {
         } else if (msg['type'] == 'answer') {
           await pc?.setRemoteDescription(
               RTCSessionDescription(msg['sdp'], 'answer'));
+          await tune(pc!);
           show('HP tersambung');
         } else if (mode == 'view') {
           runInput(msg as Map<String, dynamic>);

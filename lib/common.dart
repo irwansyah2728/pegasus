@@ -31,3 +31,24 @@ Future<RTCSessionDescription> localSdp(
   await done.future.timeout(const Duration(seconds: 3), onTimeout: () {});
   return (await pc.getLocalDescription())!;
 }
+
+/// Naikkan kualitas video. Dipanggil setelah kedua sisi sepakat.
+/// [scale] mengecilkan resolusi (1 = asli) supaya encoding lebih ringan.
+Future<void> tune(RTCPeerConnection pc, {double scale = 1}) async {
+  try {
+    for (final sender in await pc.getSenders()) {
+      if (sender.track?.kind != 'video') continue;
+      final params = sender.parameters;
+      params.degradationPreference = RTCDegradationPreference.BALANCED;
+      for (final e in params.encodings ?? <RTCRtpEncoding>[]) {
+        e.maxBitrate = 6000000;
+        e.minBitrate = 1000000;
+        e.maxFramerate = 30;
+        e.scaleResolutionDownBy = scale;
+      }
+      await sender.setParameters(params);
+    }
+  } catch (_) {
+    // Tidak didukung: pakai pengaturan bawaan.
+  }
+}
