@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
 import 'control.dart';
 import 'update.dart';
@@ -29,6 +30,21 @@ class _ViewerPageState extends State<ViewerPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) checkUpdate(context);
     });
+    loadSaved();
+  }
+
+  Future<void> loadSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    ip.text = prefs.getString('ip') ?? '';
+    password.text = prefs.getString('password') ?? '';
+  }
+
+  /// Disimpan hanya setelah laptop menerima kata sandinya.
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ip', ip.text.trim());
+    await prefs.setString('password', password.text.trim());
   }
 
   Future<void> connect() async {
@@ -62,6 +78,7 @@ class _ViewerPageState extends State<ViewerPage> {
         'proof': proof(password.text.trim(), msg['nonce']),
       }));
     } else if (msg['type'] == 'offer') {
+      await save();
       final peer = await createPeerConnection({'iceServers': []});
       pc = peer;
       peer.onTrack = (event) {

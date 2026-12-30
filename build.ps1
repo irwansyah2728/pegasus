@@ -17,7 +17,7 @@ gh auth setup-git
 if (-not (Test-Path "android") -or -not (Test-Path "windows")) {
     flutter create --platforms=windows,android --project-name pegasus .; Cek "flutter create"
 }
-flutter pub add flutter_webrtc crypto url_launcher ffi; Cek "pub add"
+flutter pub add flutter_webrtc crypto url_launcher ffi shared_preferences; Cek "pub add"
 
 $manifest = Join-Path $PSScriptRoot "android\app\src\main\AndroidManifest.xml"
 $isi = [IO.File]::ReadAllText($manifest)

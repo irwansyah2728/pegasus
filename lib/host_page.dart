@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
 import 'input.dart';
 
@@ -13,7 +14,9 @@ class HostPage extends StatefulWidget {
 }
 
 class _HostPageState extends State<HostPage> {
-  final password = randomText(10);
+  static const runKey = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
+  String password = '';
+  bool autoStart = false;
   String status = 'Menyiapkan...';
   List<String> addresses = [];
   HttpServer? server;
@@ -31,8 +34,36 @@ class _HostPageState extends State<HostPage> {
     if (mounted) setState(() => status = text);
   }
 
+  Future<void> newPassword() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = randomText(10);
+    await prefs.setString('password', value);
+    await client?.close();
+    if (mounted) setState(() => password = value);
+  }
+
+  Future<void> setAutoStart(bool on) async {
+    final result = await Process.run('reg', [
+      if (on) ...[
+        'add', runKey, '/v', 'Pegasus', '/t', 'REG_SZ',
+        '/d', '"${Platform.resolvedExecutable}"', '/f',
+      ] else ...['delete', runKey, '/v', 'Pegasus', '/f'],
+    ]);
+    if (result.exitCode != 0) return show('Gagal mengubah auto-start');
+    if (mounted) setState(() => autoStart = on);
+  }
+
   Future<void> start() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      password = prefs.getString('password') ?? '';
+      if (password.isEmpty) {
+        password = randomText(10);
+        await prefs.setString('password', password);
+      }
+      final query =
+          await Process.run('reg', ['query', runKey, '/v', 'Pegasus']);
+      autoStart = query.exitCode == 0;
       final nets =
           await NetworkInterface.list(type: InternetAddressType.IPv4);
       addresses = [
@@ -144,6 +175,16 @@ class _HostPageState extends State<HostPage> {
               const Text('Kata sandi:'),
               SelectableText(password,
                   style: Theme.of(context).textTheme.headlineMedium),
+              TextButton(
+                onPressed: newPassword,
+                child: const Text('Ganti kata sandi'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Jalankan otomatis saat masuk Windows'),
+                value: autoStart,
+                onChanged: setAutoStart,
+              ),
               const SizedBox(height: 16),
               const Text('Alamat IP laptop (pakai IP Tailscale, 100.x.x.x):'),
               for (final a in addresses) SelectableText(a),
